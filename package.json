@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "build:single": "vite build --mode single",
-    "test": "node --test tests/unit.mjs tests/store.test.mjs tests/excel.test.mjs",
+    "test": "node --test tests/unit.mjs tests/store.test.mjs tests/excel.test.mjs tests/invoice.test.mjs",
     "test:private": "node tests/private/run.mjs && node tests/private/pdf.mjs && node tests/private/devices.mjs && node tests/private/pricing.mjs",
     "test:e2e": "python3 tests/e2e.py"
   },

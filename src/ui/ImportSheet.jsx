@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { parseMessage, mergeItems, unknownModelVariant } from '../lib/parser.js';
+import { readInvoices, invoiceLines, invoiceItems, latestInvoicePrices, applyInvoicePrices, fmtDate } from '../lib/invoice.js';
 import { allRepairs, repairLabel, qualitiesFor, optionName } from '../lib/repairs.js';
 import { partQuality } from '../lib/pricing.js';
 import { normText } from '../lib/normalize.js';
@@ -27,8 +28,11 @@ export default function ImportSheet({ cfg, lists, catalog, kind = null, initialT
   const [busy, setBusy] = useState(false);
   const [newSup, setNewSup] = useState(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  // קובץ PDF של חשבוניות ספק: השורות (תיאור + מחיר ליח' כולל מע"מ + תאריך) במקום טקסט
+  const [invoice, setInvoice] = useState(null);
   const opts = { kind: isDev ? 'devices' : 'parts', partType, cfg };
-  useBack(!!items, () => setItems(null)); // אחורה מהתצוגה המקדימה חוזר לטקסט
+  useBack(!!items, () => { setItems(null); setInvoice(null); }); // אחורה מהתצוגה המקדימה חוזר לטקסט
+  const inv = useMemo(() => (invoice ? invoiceItems(invoice.lines, { cfg }) : null), [invoice, cfg]);
 
   const run = (t = text) => {
     const res = parseMessage(t, opts);
@@ -36,7 +40,16 @@ export default function ImportSheet({ cfg, lists, catalog, kind = null, initialT
     setConfirmRemove(false);
   };
   // החלפת ספק / סוג חלק אחרי פענוח – מפענחים מחדש עם ההגדרה החדשה
-  useEffect(() => { if (items && text.trim()) run(); }, [opts.kind, partType]);
+  useEffect(() => { if (items && text.trim() && !invoice) run(); }, [opts.kind, partType]);
+  useEffect(() => { if (inv) { setItems(inv.items.map((it, i) => ({ ...it, _id: i }))); setConfirmRemove(false); } }, [inv]);
+
+  // ספק החלקים ששמו מופיע בחשבוניות ("א.ל. ליגא מסחר בעמ" ← "ליגא")
+  const supplierFor = (name) => {
+    const words = (s) => String(s || '').replace(/[^֐-׿a-z\s]/gi, ' ').split(/\s+/).filter((w) => w.length >= 3 && !['מסחר', 'בעמ', 'יבוא'].includes(w));
+    const want = new Set(words(name));
+    const hits = suppliers.filter((s) => s.type === 'parts' && words(s.name).some((w) => want.has(w)));
+    return hits.length === 1 ? hits[0] : null;
+  };
 
   const onPdf = async (file) => {
     if (!file) return;
@@ -47,6 +60,23 @@ export default function ImportSheet({ cfg, lists, catalog, kind = null, initialT
       globalThis.pdfjsWorker = worker; // הרצה בלי worker נפרד – עובד גם בלי שרת
       const { pdfToLines } = await import('../lib/pdfText.js');
       const data = new Uint8Array(await file.arrayBuffer());
+      const found = await readInvoices(pdfjs, data.slice());
+      if (found) {
+        const { lines, skipped } = invoiceLines(found);
+        const dates = found.invoices.map((x) => x.date).filter(Boolean).sort((a, b) => a - b);
+        const s = supplierFor(found.supplier);
+        if (s) setSupplierId(s.id);
+        setMode('merge'); // חשבוניות הן לא מחירון מלא – שאר המחירים של הספק נשארים
+        setText('');
+        setInvoice({
+          supplier: found.supplier, lines, skipped,
+          count: found.invoices.filter((x) => x.type !== 'credit').length,
+          credits: found.invoices.filter((x) => x.type === 'credit').length,
+          from: dates[0], to: dates[dates.length - 1],
+        });
+        return;
+      }
+      setInvoice(null);
       const lines = await pdfToLines(pdfjs, data);
       if (!lines.trim()) toast('ב-PDF הזה אין טקסט (כנראה צילום). צריך להעתיק את הטקסט מההודעה.');
       setText(lines);
@@ -86,21 +116,44 @@ export default function ImportSheet({ cfg, lists, catalog, kind = null, initialT
                 <div className="actions"><button className="btn primary" onClick={addSupplier}>הוסף</button><button className="btn" onClick={() => setNewSup(null)}>ביטול</button></div>
               </div>
             )}
-            {supplier?.type === 'parts' && (
+            {supplier?.type === 'parts' && !invoice && (
               <label className="field"><span>סוג חלק (כשלא כתוב בשורה עצמה)</span>
                 <select className="input" value={partType} onChange={(e) => setPartType(e.target.value)}>
                   {allRepairs(cfg).map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
                 </select>
               </label>
             )}
-            <div className="seg">
-              <button className={mode === 'replace' ? 'on' : ''} onClick={() => { setMode('replace'); setConfirmRemove(false); }}>מחירון מלא (מחליף)</button>
-              <button className={mode === 'merge' ? 'on' : ''} onClick={() => { setMode('merge'); setConfirmRemove(false); }}>עדכון חלקי (מוסיף)</button>
-            </div>
+            {!invoice && (
+              <div className="seg">
+                <button className={mode === 'replace' ? 'on' : ''} onClick={() => { setMode('replace'); setConfirmRemove(false); }}>מחירון מלא (מחליף)</button>
+                <button className={mode === 'merge' ? 'on' : ''} onClick={() => { setMode('merge'); setConfirmRemove(false); }}>עדכון חלקי (מוסיף)</button>
+              </div>
+            )}
           </div>
 
+          {invoice && (
+            <div className="card" style={{ padding: 14, display: 'grid', gap: 6 }}>
+              <b>חשבוניות{invoice.supplier ? ` · ${invoice.supplier}` : ''}</b>
+              <div className="muted">{invoice.count} חשבוניות · {fmtDate(invoice.from)} – {fmtDate(invoice.to)} · {invoice.lines.length} פריטים שונים</div>
+              <div className="muted">
+                לכל פריט נלקח "מחיר ליח' כולל מע"מ" מהחשבונית האחרונה. המחיר נכנס רק אם הוא חדש יותר מהמחיר שכבר יש לספק.
+                {' '}לא נכנסו: {[invoice.skipped.credit && `${invoice.skipped.credit} שורות מחשבוניות זיכוי (${invoice.credits})`, invoice.skipped.zero && `${invoice.skipped.zero} שורות בלי מחיר`, inv?.other.length && `${inv.other.length} פריטים שאינם חלק לתיקון`].filter(Boolean).join(' · ') || 'אין'}.
+              </div>
+              {supplier?.type !== 'parts' && <div className="muted" style={{ color: 'var(--red)' }}>אלה חשבוניות של חלקים – בחר ספק חלקים.</div>}
+              {inv?.other.length > 0 && (
+                <details className="xl-sec">
+                  <summary>פריטים שאינם חלק לתיקון ({inv.other.length})</summary>
+                  <div className="xl-list">{inv.other.map((l) => (
+                    <div key={l.desc} className="xl-row"><div className="main">{l.desc}</div><span className="num">{fmt(l.price)}</span></div>
+                  ))}</div>
+                </details>
+              )}
+              <div className="actions"><button className="btn" onClick={() => { setInvoice(null); setItems(null); }}>ביטול החשבוניות</button></div>
+            </div>
+          )}
+
           <div className="section-title">הודעת הספק</div>
-          <textarea className="input" placeholder="מדביקים כאן את ההודעה מהוואטסאפ…" value={text} onChange={(e) => setText(e.target.value)} dir="auto" />
+          <textarea className="input" placeholder="מדביקים כאן את ההודעה מהוואטסאפ…" value={text} onChange={(e) => { if (invoice) { setInvoice(null); setItems(null); } setText(e.target.value); }} dir="auto" />
           <div className="actions">
             <button className="btn primary" disabled={!text.trim() || busy} onClick={() => run()}>פענח</button>
             <label className="btn" style={{ position: 'relative' }}>{Icon.upload}<span>{busy ? 'קורא…' : 'קובץ PDF'}</span>
@@ -109,10 +162,10 @@ export default function ImportSheet({ cfg, lists, catalog, kind = null, initialT
           </div>
 
           {items && !isDev && (
-            <PartsPreview key={supplierId} items={items} setItems={setItems} opts={opts} cfg={cfg} rmRows={rmodelsOf(lists)} onSaveImport={onSaveImport} old={lists?.[supplierId]?.items || []} mode={mode} supplier={supplier}
-              busy={busy} setBusy={setBusy} confirmRemove={confirmRemove} setConfirmRemove={setConfirmRemove} toast={toast} onClose={onClose} />
+            <PartsPreview key={supplierId} items={items} setItems={setItems} opts={opts} cfg={cfg} rmRows={rmodelsOf(lists)} onSaveImport={onSaveImport} old={lists?.[supplierId]?.items || []} mode={invoice ? 'merge' : mode} supplier={supplier}
+              invoice={!!invoice} busy={busy} setBusy={setBusy} confirmRemove={confirmRemove} setConfirmRemove={setConfirmRemove} toast={toast} onClose={onClose} />
           )}
-          {items && isDev && (
+          {items && isDev && !invoice && (
             <DevicePreview key={supplierId} items={items} lists={lists} catalog={catalog} cfg={cfg} supplier={supplier} mode={mode}
               busy={busy} setBusy={setBusy} confirmRemove={confirmRemove} setConfirmRemove={setConfirmRemove} onSaveImport={onSaveImport} toast={toast} onClose={onClose} />
           )}
@@ -125,7 +178,7 @@ export default function ImportSheet({ cfg, lists, catalog, kind = null, initialT
 // ---------- ספק חלקים: כל שורה מקבלת דגם, סוג תיקון ואיכות מאוחדת. דגם שלא זוהה / מילה שאולי היא איכות – לבחירה ----------
 export const partIgnoreKey = (it) => `p:${normText(it.model || it.name || it.raw || '')}`;
 
-function PartsPreview({ items, setItems, opts, cfg, rmRows, onSaveImport, old, mode, supplier, busy, setBusy, confirmRemove, setConfirmRemove, toast, onClose }) {
+function PartsPreview({ items, setItems, opts, cfg, rmRows, onSaveImport, old, mode, supplier, invoice = false, busy, setBusy, confirmRemove, setConfirmRemove, toast, onClose }) {
   const ignored = useMemo(() => new Set((cfg.ignoredParts || []).map((x) => x.key)), [cfg.ignoredParts]);
   const [terms, setTerms] = useState({}); // מילה לא מוכרת → 'keep' | 'noise' | 'q:<id>' | 'new'
   const [newNames, setNewNames] = useState({});
@@ -211,7 +264,11 @@ function PartsPreview({ items, setItems, opts, cfg, rmRows, onSaveImport, old, m
 
   const view = useMemo(() => {
     const oldMap = new Map(old.map((i) => [i.key, i]));
-    const good = result.items.map((it) => ({ it, q: partQuality({ ...it, supplierId: supplier?.id }, nextCfg), o: oldMap.get(it.key) }));
+    // חשבוניות: לכל איכות – המחיר האחרון, ורק אם הוא חדש יותר ממה שכבר יש לספק
+    const latest = invoice ? latestInvoicePrices(old, result.items, nextCfg, supplier?.id) : null;
+    const prevOf = latest ? new Map(latest.keep.map((x) => [x.item.key, x.prev])) : null;
+    const good = (latest ? latest.keep.map((x) => x.item) : result.items)
+      .map((it) => ({ it, q: partQuality({ ...it, supplierId: supplier?.id }, nextCfg), o: prevOf ? prevOf.get(it.key) : oldMap.get(it.key) }));
     const newKeys = new Set(good.map((r) => r.it.key));
     // מילים שאולי הן איכות (לפי ההגדרות הנוכחיות – לפני הבחירות כאן)
     const unknown = new Map();
@@ -230,8 +287,10 @@ function PartsPreview({ items, setItems, opts, cfg, rmRows, onSaveImport, old, m
       added: good.filter((r) => !r.o).length,
       changed: good.filter((r) => r.o && r.o.price !== r.it.price).length,
       removed: mode === 'replace' ? old.filter((i) => !newKeys.has(i.key)).length : 0,
+      stale: latest ? latest.stale.map((s) => ({ ...s, q: partQuality({ ...s.item, supplierId: supplier?.id }, nextCfg) })) : [],
+      superseded: latest ? latest.superseded : 0,
     };
-  }, [result, match, old, mode, supplier, nextCfg, cfg]);
+  }, [result, match, old, mode, supplier, nextCfg, cfg, invoice]);
 
   const updatePrice = (id, v) => setItems((arr) => arr.map((it) => (it._id !== id ? it : { ...it, price: Number(v), ok: Boolean(it.model && Number(v) > 0 && !it.unknownModel) })));
   const setG = (g, patch) => setChoice((c) => ({ ...c, [g]: { ...(c[g] || {}), ...patch, f: { ...(c[g]?.f || {}), ...(patch.f || {}) } } }));
@@ -240,7 +299,10 @@ function PartsPreview({ items, setItems, opts, cfg, rmRows, onSaveImport, old, m
     if (view.removed > 0 && !confirmRemove) { setConfirmRemove(true); return; }
     setBusy(true);
     try {
-      const merged = mergeItems(old, result.items.map(({ _id, unknownModel, ...r }) => ({ ...r, ok: Number(r.price) > 0 })), { replace: mode === 'replace' });
+      const fresh = result.items.map(({ _id, unknownModel, ...r }) => ({ ...r, ok: Number(r.price) > 0 }));
+      const merged = invoice
+        ? applyInvoicePrices(old, fresh, nextCfg, supplier.id, mergeItems)
+        : mergeItems(old, fresh, { replace: mode === 'replace' });
       const newIgnored = match.groups.filter((g) => ch(g).action === 'always').flatMap((g) => g.items.map((it) => ({ key: partIgnoreKey(it), label: it.raw || it.name })))
         .filter((x, i, a) => !ignored.has(x.key) && a.findIndex((y) => y.key === x.key) === i);
       const cfgChanged = Object.keys(terms).some((k) => terms[k] !== 'keep') || (defQ || '') !== (supplier?.defaultQuality || '') || newIgnored.length;
@@ -270,7 +332,11 @@ function PartsPreview({ items, setItems, opts, cfg, rmRows, onSaveImport, old, m
         {view.skipped > 0 && <span className="tag gray">דילוג קבוע {view.skipped}</span>}
         {view.bad.length > 0 && <span className="tag red">בלי מחיר {view.bad.length}</span>}
         {view.removed > 0 && <span className="tag red">יוסרו {view.removed}</span>}
+        {view.stale.length > 0 && <span className="tag gray">יש מחיר חדש יותר {view.stale.length}</span>}
       </div>
+      {invoice && view.superseded > 0 && (
+        <div className="muted" style={{ margin: '0 6px 8px' }}>{view.superseded} שורות מחשבוניות קודמות לאותו דגם ואיכות – נלקח רק המחיר האחרון.</div>
+      )}
 
       {view.review.length > 0 && (
         <>
@@ -349,7 +415,7 @@ function PartsPreview({ items, setItems, opts, cfg, rmRows, onSaveImport, old, m
             <span>✓</span>
             <div className="nm">
               <div className="t1">{it.model}</div>
-              <div className="v">{[repairLabel(it.partType, cfg), optionName(q)].join(' · ')}{o && o.price !== it.price ? ` · היה ${fmt(o.price)}` : ''}</div>
+              <div className="v">{[repairLabel(it.partType, cfg), optionName(q), it.priceDate && `חשבונית ${fmtDate(it.priceDate)}`].filter(Boolean).join(' · ')}{o && o.price !== it.price ? ` · היה ${fmt(o.price)}` : ''}</div>
             </div>
             <input className="input sm num" inputMode="numeric" defaultValue={it.price}
               onBlur={(e) => Number(e.target.value) !== it.price && updatePrice(it._id, e.target.value)} />
@@ -357,6 +423,17 @@ function PartsPreview({ items, setItems, opts, cfg, rmRows, onSaveImport, old, m
           </div>
         ))}
       </div>
+      {view.stale.length > 0 && (
+        <details className="xl-sec">
+          <summary>לא מתעדכנים – יש מחיר חדש יותר ({view.stale.length})</summary>
+          <div className="xl-list">{view.stale.map(({ item, newer, q }) => (
+            <div key={item.key} className="xl-row">
+              <div className="main">{item.model}<div className="sub">{[repairLabel(item.partType, cfg), optionName(q), `חשבונית ${fmtDate(item.priceDate)}: ${fmt(item.price)}`].join(' · ')}</div></div>
+              <span className="sub">מחיר מ-{fmtDate(newer.updatedAt)}: {fmt(newer.price)}</span>
+            </div>
+          ))}</div>
+        </details>
+      )}
       <div className="actions" style={{ position: 'sticky', bottom: 12 }}>
         <button className={'btn ' + (confirmRemove ? 'danger confirm' : 'primary')} style={{ flex: 1, height: 48, justifyContent: 'center' }} disabled={busy || !view.ok} onClick={save}>
           {confirmRemove ? `${view.removed} פריטים ישנים יימחקו מהמחירון · לחץ שוב לאישור` : `שמור ועדכן את כל הסניפים (${view.ok})`}

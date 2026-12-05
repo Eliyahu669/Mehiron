@@ -116,7 +116,9 @@ export function makeItem(name, note, price, ctxBrand, raw, opts) {
   const partType = isPart ? detectPartType(`${name} ${note || ''}`, opts.cfg) || opts.partType || 'screen' : null;
   // ...אלא אם בשורה הזו אין איכות בכלל ("כולל מסגרת 450 ללא מסגרת 380") – אז היא ממשיכה את האיכות של הקודמת
   const keepExtra = !opts.dropExtra || !resolveQuality(partType, note, opts.cfg).qid;
-  const extra = isPart ? (keepExtra ? partsExtra(id.extra) : '') : hebrewAndTags(id.extra);
+  // אין אייפון "Ultra": בחלקי אייפון "אולטרה" היא דרגת איכות (מסך / סוללה), לא חלק משם הדגם
+  const idExtra = isPart && id.family === 'iphone' ? String(id.extra || '').replace(/(^|\s)ultra(?=\s|$)/g, '$1אולטרה') : id.extra;
+  const extra = isPart ? (keepExtra ? partsExtra(idExtra) : '') : hebrewAndTags(id.extra);
   const variant = fixQuality([note, extra].filter(Boolean).join(' '));
   const item = {
     kind: isPart ? 'part' : 'device',
@@ -285,15 +287,19 @@ function parseTable(lines, opts) {
   return items;
 }
 
-/** מיזוג מחירון חדש לקיים: replace = החלפה מלאה, אחרת עדכון חלקי */
+/**
+ * מיזוג מחירון חדש לקיים: replace = החלפה מלאה, אחרת עדכון חלקי.
+ * פריט עם priceDate (מחיר מחשבונית) – תאריך העדכון שלו הוא תאריך החשבונית, לא היום
+ */
 export function mergeItems(oldItems, newItems, { replace = true, now = Date.now() } = {}) {
   const byKey = new Map((oldItems || []).map((it) => [it.key, it]));
   const out = replace ? [] : [...(oldItems || [])];
   const idx = new Map(out.map((it, i) => [it.key, i]));
-  for (const n of newItems) {
+  for (const { priceDate, ...n } of newItems) {
     if (!n.ok) continue;
     const o = byKey.get(n.key);
-    const rec = { ...n, updatedAt: now, prevPrice: o && o.price !== n.price ? o.price : (o ? o.prevPrice ?? null : null), changedAt: o && o.price !== n.price ? now : (o ? o.changedAt ?? now : now) };
+    const t = priceDate || now;
+    const rec = { ...n, updatedAt: t, prevPrice: o && o.price !== n.price ? o.price : (o ? o.prevPrice ?? null : null), changedAt: o && o.price !== n.price ? t : (o ? o.changedAt ?? t : t) };
     if (o?.categoryOverride && !rec.categoryOverride) rec.categoryOverride = o.categoryOverride; // קטגוריית רווח שנקבעה ידנית נשמרת גם כשהספק שולח מחירון חדש
     if (!replace && idx.has(n.key)) out[idx.get(n.key)] = rec; else { idx.set(n.key, out.length); out.push(rec); }
   }
