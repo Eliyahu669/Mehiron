@@ -16,6 +16,7 @@ const HEB = [
   [/סמסונג/g, ' samsung '],
   [/שיאומי|שאומי|קסיאומי/g, ' xiaomi '],
   [/רדמי/g, ' redmi '],
+  [/פוקו\s*פון|פוקופון/g, ' poco '],
   [/פוקו/g, ' poco '],
   [/אפל/g, ' apple '],
   [/אס\s*אי/g, ' se '],
@@ -242,7 +243,11 @@ function parseSamsung(tk, used, res) {
 function parseXiaomi(tk, used, res) {
   res.brand = 'Xiaomi'; res.kind = 'phone'; res.category = 'mid';
   let sub = tk.includes('redmi') ? 'redmi' : tk.includes('poco') ? 'poco' : 'xiaomi';
-  let si = tk.findIndex((t) => t === sub || (sub === 'xiaomi' && t === 'mi'));
+  // "סוללה שיאומי BP4D (XIAOMI 13 PRO)" – שם היצרן שאחריו בא הדגם, ולא הראשון (שאחריו קוד הסוללה)
+  const isSub = (t) => t === sub || (sub === 'xiaomi' && t === 'mi');
+  const modelish = (t) => /^(note|[a-z]?\d{1,2}[a-z]{0,2})$/.test(t || '') && !/^\d+g$/.test(t || '');
+  let si = tk.findIndex((t, k) => isSub(t) && modelish(tk[k + 1]));
+  if (si < 0) si = tk.findIndex(isSub);
   // "Xiaomi Mi 11" / "Mi 11 Ultra" – הדגם הוא Mi 11 (ולא Xiaomi בלי מספר)
   const miNum = sub === 'xiaomi' ? tk.findIndex((t, k) => t === 'mi' && /^\d/.test(tk[k + 1] || '')) : -1;
   if (miNum >= 0) si = miNum;
@@ -254,6 +259,8 @@ function parseXiaomi(tk, used, res) {
     const t = tk[j];
     if (/^\d+$/.test(t) && STORAGE.has(Number(t))) break;
     if (TAGS.has(t)) break;
+    // "רדמי נוט 7/ 7 פרו" – מספר שני הוא כבר הדגם הבא ברשימה
+    if (/^[a-z]?\d/.test(t) && parts.some((p) => /^[A-Z]?\d/.test(p))) break;
     if (/^(note|pro|plus|ultra|lite|max|[a-z]?\d{1,2}[a-z]{0,2}|[a-z])$/.test(t) && !/^\d+g$/.test(t)) {
       parts.push(['note', 'pro', 'plus', 'ultra', 'lite', 'max'].includes(t) ? cap(t) : t.toUpperCase());
       used.add(j);
