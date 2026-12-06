@@ -26,6 +26,7 @@ export function mergeConfig(c) {
     ignoredDevices: c.ignoredDevices || [],
     customRepairs: Array.isArray(c.customRepairs) ? c.customRepairs : DEFAULT_CUSTOM_REPAIRS.map((r) => ({ ...r, words: [...r.words] })),
     qualities: { ...(c.qualities || {}) },
+    noQualityDefault: { ...(d.noQualityDefault || {}), ...(c.noQualityDefault || {}) },
     qualityNoise: c.qualityNoise || [],
     ignoredParts: c.ignoredParts || [],
     partColumns: { ...(c.partColumns || {}) },

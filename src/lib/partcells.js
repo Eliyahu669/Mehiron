@@ -19,18 +19,19 @@ export function partCells(items, supplierId, rmRows, cfg) {
   const rowByKey = new Map(rmRows.map((r) => [r.key, r]));
   const cells = new Map();
   let orphan = 0, nocol = 0;
+  const nocolItems = []; // מחיר לדגם שברשימה, בלי עמודה שמתאימה לאיכות שלו – מוצג מתחת לטבלה כדי שלא ייעלם
   for (const it of items || []) {
     if (it.kind !== 'part') continue;
     const r = rowByKey.get(it.mkey);
     if (!r) { orphan++; continue; }
     const ci = partColumnIndex(it, r, supplierId, cfg);
-    if (ci < 0) { nocol++; continue; }
+    if (ci < 0) { nocol++; nocolItems.push({ it, row: r }); continue; }
     const k = cellKey(r.key, ci);
     if (!cells.has(k)) cells.set(k, []);
     cells.get(k).push(it);
   }
   for (const l of cells.values()) l.sort((a, b) => a.price - b.price);
-  return { cells, orphan, nocol, get: (row, ci) => cells.get(cellKey(row.key, ci)) || [] };
+  return { cells, orphan, nocol, nocolItems, get: (row, ci) => cells.get(cellKey(row.key, ci)) || [] };
 }
 
 /**

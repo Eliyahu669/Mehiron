@@ -97,10 +97,12 @@ export function freshness(ts, cfg, now = Date.now()) {
   return { level: days <= f.green ? 'green' : days <= f.orange ? 'orange' : 'red', days };
 }
 
-/** האיכות של פריט חלק (עם ברירת המחדל של הספק לשורות בלי שם איכות) */
+/** האיכות של פריט חלק. שורה בלי שם איכות: ברירת המחדל של הספק, ואם אין – של סוג החלק (סוללה → תחליפית) */
 export function partQuality(p, cfg) {
   const def = (cfg?.suppliers || []).find((x) => x.id === p.supplierId)?.defaultQuality || '';
-  return resolveQuality(p.partType, p.variant, cfg, def);
+  const r = resolveQuality(p.partType, p.variant, cfg, def);
+  const byType = cfg?.noQualityDefault?.[p.partType];
+  return r.qid || !byType ? r : resolveQuality(p.partType, p.variant, cfg, byType);
 }
 
 /**

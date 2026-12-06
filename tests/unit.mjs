@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { identify, tokenize } from '../src/lib/normalize.js';
 import { extractPrice, parseMessage, mergeItems, manualItem, detectPartType } from '../src/lib/parser.js';
-import { laborFor, groupFor, repairQuote, roundPrice, qualityKey, freshness, afterVat } from '../src/lib/pricing.js';
+import { laborFor, groupFor, repairQuote, roundPrice, qualityKey, freshness, afterVat, partQuality } from '../src/lib/pricing.js';
 import { defaultCatalog, rowQuote, rowKey, matchSupplierItems, applySupplierImport, normalizeVersion, migrateDeviceConfig, priceIndex, buildDeviceModels, sheetOf, ignoreKey } from '../src/lib/devices.js';
 import { buildCatalog, activeLists, searchModels, detectRepair } from '../src/lib/catalog.js';
 import { buildPublicCatalog, buildFullCatalog, publicConfig, liteCatalog, getRepairQuote, getDeviceQuotes } from '../src/lib/publish.js';
@@ -679,4 +679,25 @@ test('זיהוי איכות לא תלוי בסדר הרשימה: הביטוי ה
   assert.equal(q('Soft OLED'), 'softoled');
   assert.equal(q('מקורי'), 'original');
   assert.equal(q('תחליפי'), 'copy');
+});
+
+test('שורה בלי שם איכות: לפי סוג החלק (סוללה → תחליפית), ברירת המחדל של הספק קודמת, ומחיר בלי עמודה לא נעלם', () => {
+  const cfg = mergeConfig(null);
+  const q = (partType, variant, c = cfg, supplierId = 's1') => partQuality({ partType, variant, supplierId }, c);
+  assert.equal(q('battery', 'סוללה').qid, 'copy', 'סוללה בלי איכות');
+  assert.equal(q('battery', '').label, 'תחליפית');
+  assert.equal(q('battery', 'מקורית').qid, 'original', 'איכות שכתובה קובעת');
+  assert.equal(q('screen', '').qid, '', 'מסך בלי איכות – לא ידוע כמו קודם');
+  const sup = { ...cfg, suppliers: [{ id: 's1', type: 'parts', defaultQuality: 'original' }] };
+  assert.equal(q('battery', '', sup).qid, 'original', 'ברירת מחדל של הספק קודמת');
+  const off = mergeConfig({ noQualityDefault: { battery: '' } });
+  assert.equal(q('battery', '', off).qid, '', 'אפשר לבטל בהגדרות');
+  // הטבלה: סוללה בלי איכות נכנסת לעמודת "סוללה חליפית"; כשהאיכות לא ידועה – ברשימת "בלי עמודה"
+  const row = { id: 'r1', key: 'apple|iphone 13 pro max', brand: 'Apple', model: 'iPhone 13 Pro Max' };
+  const items = [{ kind: 'part', key: 'k1', mkey: row.key, partType: 'battery', variant: 'סוללה', price: 120 }];
+  const cols = partColumns('apple', cfg);
+  const a = partCells(items, 's1', [row], cfg);
+  assert.equal(a.get(row, cols.findIndex((c) => c.repair === 'battery' && c.qid === 'copy'))[0]?.price, 120);
+  const b = partCells(items, 's1', [row], off);
+  assert.equal(b.nocolItems.length, 1); assert.equal(b.nocolItems[0].row.model, 'iPhone 13 Pro Max');
 });
