@@ -344,7 +344,7 @@ function PriceEditor({ model, repair, cfg, lists, catalog, onSaveImport, toast, 
             <select className="input" aria-label="איכות" value={r.qid} onChange={(e) => set(i, { qid: e.target.value })}>
               {r.qid === '?' && <option value="?">{r.note || 'לא מוכר'} (כמו אצל הספק)</option>}
               {qualities.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
-              <option value="">סטנדרטי</option>
+              {(!cfg.noQualityDefault?.[repair] || r.qid === '') && <option value="">סטנדרטי</option>}
             </select>
             <select className="input" aria-label="מסגרת" value={r.frame} onChange={(e) => set(i, { frame: e.target.value })}>
               <option value="">מסגרת: לא צוין</option>

@@ -217,7 +217,8 @@ export default function ItemsManager({ cfg, lists, catalog, store, toast, focus,
       {supplierId === DEVICES ? (
         <DevicesManager cfg={cfg} lists={lists} catalog={catalog} store={store} toast={toast} focusRow={focus?.row} onConfigSaved={onConfigSaved} />
       ) : supplier && view === 'grid' && !edit ? (
-        <SupplierGrid key={supplierId} cfg={cfg} lists={lists} supplier={supplier} store={store} toast={toast} onConfigSaved={onConfigSaved} />
+        <SupplierGrid key={supplierId} cfg={cfg} lists={lists} supplier={supplier} store={store} toast={toast} onConfigSaved={onConfigSaved}
+          onOpenItem={(key) => { const it = items.find((x) => x.key === key); if (it) { setView('list'); setEdit({ ...toForm(it), key }); } }} />
       ) : edit ? (
         <div className="card" style={{ padding: 14, marginTop: 8 }}>
           <div className="t1" style={{ fontWeight: 700, marginBottom: 4 }}>{edit.key != null ? 'עריכת פריט' : 'פריט חדש'} · {supplier?.name}</div>

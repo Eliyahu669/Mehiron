@@ -81,6 +81,8 @@ export const DEFAULT_CONFIG = {
   // מילים שאינן איכות (לא נשאלים עליהן), ושורות חלקים שבחרו "דלג תמיד"
   customRepairs: null,
   qualities: {},
+  // שורה בלי שם איכות – לפי סוג החלק (אין "סוללה סטנדרטית": סוללה בלי שם היא תחליפית)
+  noQualityDefault: { battery: 'copy' },
   qualityNoise: [],
   ignoredParts: [],
   partColumns: {}, // עמודות קובץ "חלקי חילוף" לכל חברה (ריק = ברירת המחדל ב-repairs.js)

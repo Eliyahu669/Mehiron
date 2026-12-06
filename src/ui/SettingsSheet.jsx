@@ -196,7 +196,7 @@ function RepairTypes({ d, set }) {
 
       <div className="section-title">רמות איכות</div>
       <div className="muted" style={{ margin: '0 4px 8px' }}>השם הוא מה שהלקוח רואה. המילים הן איך שהספקים כותבים את האיכות (בכל שפה ובכל כתיב). כשכתובות כמה איכויות, קובעת המדויקת: "מקורי משופץ" → מקורי משופץ, "מקורי סאני" → מקורי סרוויס, "תחליפי OLED" → OLED.</div>
-      <select className="input" value={rid} onChange={(e) => setRid(e.target.value)}>
+      <select className="input" aria-label="סוג תיקון לרמות איכות" value={rid} onChange={(e) => setRid(e.target.value)}>
         {reps.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
       </select>
       <div className="card list" style={{ marginTop: 8 }}>
@@ -213,6 +213,12 @@ function RepairTypes({ d, set }) {
           </div>
         ))}
       </div>
+      <label className="field"><span>כשבשורה לא כתובה האיכות ({reps.find((r) => r.id === rid)?.label}), היא</span>
+        <select className="input" aria-label="שורה בלי שם איכות" value={d.noQualityDefault?.[rid] || ''}
+          onChange={(e) => set((y) => { y.noQualityDefault = { ...(y.noQualityDefault || {}), [rid]: e.target.value }; })}>
+          <option value="">לא ידוע (מוצג "סטנדרטי")</option>
+          {qs.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+        </select></label>
       <div className="actions">
         <button className="btn" onClick={() => editQ((l) => { l.push({ id: 'q' + Date.now().toString(36), label: 'איכות חדשה', words: [] }); })}>{Icon.plus}<span>איכות</span></button>
         {own && <button className="btn" onClick={() => set((y) => { delete y.qualities[rid]; })}>{DEFAULT_QUALITIES[rid] ? 'חזרה לרשימה ההתחלתית' : 'חזרה לברירת המחדל'}</button>}

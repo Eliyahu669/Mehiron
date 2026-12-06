@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { SHEETS, CATALOG_ID, sheetOf, rowLabel } from '../lib/devices.js';
-import { partColumns } from '../lib/repairs.js';
+import { partColumns, effectivePartType, optionName, repairLabel } from '../lib/repairs.js';
+import { partQuality } from '../lib/pricing.js';
 import { RMODELS_ID, rmodelsOf, sortRows, addRows, baseKey } from '../lib/rmodels.js';
 import { partCells, setPartCell } from '../lib/partcells.js';
 import { searchTokens, fmtStorage } from '../lib/normalize.js';
@@ -9,7 +10,7 @@ import { useBack } from './useBack.js';
 
 // הטבלה של ספק – כמו הקובץ שלו: ספק חלקים – דגם בשורה וחלק בעמודה; ספק מכשירים – שורה לכל מכשיר ומחיר.
 // מקלידים מחיר בתא ועוזבים אותו – נשמר מיד. תא ריק = אין מחיר אצל הספק הזה
-export default function SupplierGrid({ cfg, lists, supplier, store, toast, onConfigSaved }) {
+export default function SupplierGrid({ cfg, lists, supplier, store, toast, onConfigSaved, onOpenItem }) {
   const parts = supplier.type === 'parts';
   const rm = rmodelsOf(lists);
   const devRows = lists?.[CATALOG_ID]?.items || [];
@@ -54,6 +55,7 @@ export default function SupplierGrid({ cfg, lists, supplier, store, toast, onCon
     const cols = partColumns(sheet, cfg);
     const rows = sortRows(rm.filter((r) => sheetOf(r.brand) === sheet)).filter((r) => match(`${r.model} ${r.code || ''}`));
     const cells = partCells(items, supplier.id, rm, cfg);
+    const lost = cells.nocolItems.filter((x) => sheetOf(x.row.brand) === sheet);
     const onCell = async (row, ci, raw, was) => {
       const price = readPrice(raw);
       if (Number.isNaN(price)) { toast('מחיר לא תקין'); return; }
@@ -135,6 +137,24 @@ export default function SupplierGrid({ cfg, lists, supplier, store, toast, onCon
           </table>
         </div>
         <div className="muted" style={{ margin: '8px 4px' }}>{rows.length} דגמים · מקלידים מחיר ועוזבים את התא – נשמר מיד. לחיצה על שם הדגם – עריכה.</div>
+        {lost.length > 0 && (
+          <>
+            <div className="section-title">מחירים בלי עמודה בטבלה ({lost.length})</div>
+            <div className="muted" style={{ margin: '0 4px 8px' }}>האיכות שלהם לא מתאימה לאף עמודה. לחיצה פותחת את הפריט – לבחור איכות או למחוק.</div>
+            <div className="card list nocol-list">
+              {lost.map(({ it, row }) => {
+                const q = partQuality({ ...it, partType: effectivePartType(it, cfg), supplierId: supplier.id }, cfg);
+                return (
+                  <button key={it.key} className="row" onClick={() => onOpenItem?.(it.key)}>
+                    <div className="main"><div className="t1" style={{ fontSize: 15 }}>{row.model} · {repairLabel(effectivePartType(it, cfg), cfg)}</div>
+                      <div className="t2">{optionName(q)}{it.variant ? ` · "${it.variant}"` : ''}</div></div>
+                    <div className="price num" style={{ fontSize: 17 }}>{fmt(it.price)}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
       </>
     );
   }
