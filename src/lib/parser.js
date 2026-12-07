@@ -299,7 +299,7 @@ export function mergeItems(oldItems, newItems, { replace = true, now = Date.now(
     if (!n.ok) continue;
     const o = byKey.get(n.key);
     const t = priceDate || now;
-    const rec = { ...n, updatedAt: t, prevPrice: o && o.price !== n.price ? o.price : (o ? o.prevPrice ?? null : null), changedAt: o && o.price !== n.price ? t : (o ? o.changedAt ?? t : t) };
+    const rec = { ...n, src: n.src || 'message', updatedAt: t, prevPrice: o && o.price !== n.price ? o.price : (o ? o.prevPrice ?? null : null), changedAt: o && o.price !== n.price ? t : (o ? o.changedAt ?? t : t) };
     if (o?.categoryOverride && !rec.categoryOverride) rec.categoryOverride = o.categoryOverride; // קטגוריית רווח שנקבעה ידנית נשמרת גם כשהספק שולח מחירון חדש
     if (!replace && idx.has(n.key)) out[idx.get(n.key)] = rec; else { idx.set(n.key, out.length); out.push(rec); }
   }
@@ -328,6 +328,7 @@ export function manualItem(f, kind, prev = null, now = Date.now()) {
   it.key = opts.kind === 'parts' ? `${it.mkey}|${it.partType}|${it.variant}` : `${it.mkey}|${it.storage || ''}|${it.variant}`;
   if (f.categoryOverride) it.categoryOverride = f.categoryOverride;
   it.manual = true;
+  it.src = 'manual';
   delete it.unknownModel; // בהזנה ידנית שם חופשי מותר
   it.ok = Boolean(it.model && it.price > 0);
   const priceChanged = prev && prev.price !== it.price;

@@ -284,3 +284,9 @@ textarea.input { min-height: 180px; resize: vertical; line-height: 1.5; }
 .dgrid .sgrid-in { width: 100%; min-width: 72px; }
 .banner.red { background: rgba(255, 59, 48, .12); color: var(--red-ink); }
 .banner.blue { background: rgba(0, 122, 255, .12); color: var(--blue); }
+
+/* רשימת הפריטים של ספק – באותו סדר כמו הטבלה */
+.list-head { padding: 10px 16px 6px; font-size: 13px; font-weight: 600; color: var(--text2); background: var(--internal); border-bottom: 1px solid var(--line); }
+.list-head.todo { color: var(--orange-ink); }
+.src-box { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--internal); font-size: 13px; color: var(--text2); line-height: 1.7; }
+.src-box b { color: var(--text); font-weight: 600; }

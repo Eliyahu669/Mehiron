@@ -1,5 +1,6 @@
 // חשבוניות ספק ב-PDF (הדפסה מ-Priority, כמו של א.ל. ליגא) → שורות: תיאור, מחיר ליח' כולל מע"מ, תאריך החשבונית.
 // ב-PDF הזה כל אות עברית שמורה בנפרד, אבל בסדר הקריאה הנכון – לכן מחברים אותיות לפי הרווח ביניהן, ולא לפי מיקום על הדף.
+import { srcOf } from './sources.js';
 import { makeItem, detectPartType } from './parser.js';
 import { partQuality } from './pricing.js';
 import { groupId } from './repairs.js';
@@ -160,7 +161,7 @@ export function invoiceItems(lines, opts = {}) {
     const partType = detectPartType(l.desc, opts.cfg);
     const it = partType ? makeItem(l.desc, '', l.price, null, l.desc, { ...opts, kind: 'parts', partType }) : null;
     if (!it || (!it.brand && !it.family)) { other.push(l); continue; }
-    items.push({ ...it, priceDate: l.date, invoice: l.invoice });
+    items.push({ ...it, priceDate: l.date, invoice: l.invoice, src: 'invoice' });
   }
   return { items, other };
 }
@@ -209,7 +210,8 @@ export function applyInvoicePrices(oldItems, newItems, cfg, supplierId, mergeIte
     const p = prevOf.get(r.key);
     if (!p) return r;
     const changed = p.price !== r.price;
-    return { ...r, prevPrice: changed ? p.price : p.prevPrice ?? null, changedAt: changed ? r.updatedAt : p.changedAt ?? r.updatedAt };
+    return { ...r, prevPrice: changed ? p.price : p.prevPrice ?? null, changedAt: changed ? r.updatedAt : p.changedAt ?? r.updatedAt,
+      prevSrc: changed ? { src: srcOf(p), invoice: p.invoice || null, at: p.updatedAt || null } : p.prevSrc || null };
   });
 }
 

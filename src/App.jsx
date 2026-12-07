@@ -7,6 +7,7 @@ import { fmtStorage } from './lib/normalize.js';
 import { REPAIRS } from './lib/defaults.js';
 import { allRepairs } from './lib/repairs.js';
 import { RMODELS_ID, seedRepairModels, missingFromDevices, addRows } from './lib/rmodels.js';
+import { dedupeParts } from './lib/partcells.js';
 import { fmt, Fresh, Icon, daysLabel } from './ui/util.jsx';
 import ModelSheet from './ui/ModelSheet.jsx';
 import ImportSheet from './ui/ImportSheet.jsx';
@@ -111,6 +112,25 @@ export default function App({ store }) {
     if (!miss.length || rmSync.current === sig) return;
     rmSync.current = sig;
     store.saveImport({ lists: { [RMODELS_ID]: { items: addRows(rm.items || [], miss), supplierName: 'דגמים לתיקון', updatedAt: Date.now() } } }).catch(() => { rmSync.current = ''; });
+  }, [isAdmin, full, data.ready, data.lists, cfg, store]);
+  // מנהל: מחיר זהה לחלוטין אצל אותו ספק (אותו דגם, תיקון, איכות ומסגרת, גם אם נכתב אחרת) – נשאר רק מה שעודכן אחרון.
+  // כך כל שורה ברשימת הפריטים היא תא אחד בטבלה
+  const dedupSync = useRef('');
+  useEffect(() => {
+    if (!isAdmin || !full || !data.ready) return;
+    const lists = {};
+    for (const s of (cfg.suppliers || []).filter((x) => x.type === 'parts')) {
+      const l = data.lists?.[s.id];
+      if (!l?.items?.length || l.corrupt) continue;
+      const r = dedupeParts(l.items, s.id, cfg);
+      if (!r.removed) continue;
+      const { items, v, count, corrupt, ...meta } = l;
+      lists[s.id] = { ...meta, supplierName: meta.supplierName || s.name, items: r.items };
+    }
+    const sig = Object.entries(lists).map(([id, l]) => `${id}:${l.items.length}`).join('|');
+    if (!sig || dedupSync.current === sig) return;
+    dedupSync.current = sig;
+    store.saveImport({ lists }).catch(() => { dedupSync.current = ''; });
   }, [isAdmin, full, data.ready, data.lists, cfg, store]);
   // מנהל: בקשות פירוט פתוחות
   useEffect(() => (isAdmin && store.onRequests ? store.onRequests(setRequests) : undefined), [isAdmin, store]);

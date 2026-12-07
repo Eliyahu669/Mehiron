@@ -28,7 +28,7 @@ export function applyBulkPrice(items, keys, mode, value, now = Date.now()) {
     if (p == null) { skipped++; return x; }
     if (p === x.price) return x;
     changed++;
-    return { ...x, price: p, prevPrice: x.price, changedAt: now, updatedAt: now };
+    return { ...x, price: p, prevPrice: x.price, changedAt: now, updatedAt: now, src: 'manual' };
   });
   return { items: next, changed, skipped };
 }

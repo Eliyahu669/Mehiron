@@ -6,6 +6,7 @@ import { buildPublicCatalog, publicConfig, sig } from './publish.js';
 import { pack, readPriceListDoc, readCatalogDoc } from './packing.js';
 import { CATALOG_ID } from './devices.js';
 import { DEFAULT_CUSTOM_REPAIRS } from './repairs.js';
+import { stampSources } from './sources.js';
 
 const LS_KEY = 'mehiron:v2';
 
@@ -88,7 +89,8 @@ function localStore(seed) {
     onRequests(cb) { reqSubs.add(cb); cb(state.requests.filter((r) => r.status === 'open')); return () => reqSubs.delete(cb); },
     async signIn() {}, async signOut() { previewAs = null; persist(); },
     async saveConfig(cfg) { state = { ...state, config: mergeConfig(cfg) }; persist(); },
-    async savePriceList(id, items, meta = {}) {
+    async savePriceList(id, items0, meta = {}) {
+      const items = stampSources(state.lists?.[id]?.items, items0);
       pack(items.map(slim)); // אותה בדיקת גודל כמו בענן
       state = { ...state, lists: { ...state.lists, [id]: { items: items.map(slim), updatedAt: Date.now(), ...meta } } };
       persist();
@@ -96,7 +98,8 @@ function localStore(seed) {
     /** ייבוא מאקסל: כל המחירונים וההגדרות נשמרים יחד (הכול או כלום) */
     async saveImport({ lists = {}, config = null }) {
       const next = { ...state.lists };
-      for (const [id, { items, ...meta }] of Object.entries(lists)) {
+      for (const [id, { items: items0, ...meta }] of Object.entries(lists)) {
+        const items = stampSources(state.lists?.[id]?.items, items0);
         pack(items.map(slim), `המחירון של ${meta.supplierName || id}`);
         next[id] = { items: items.map(slim), updatedAt: Date.now(), ...meta };
       }
@@ -247,14 +250,16 @@ async function cloudStore(firebaseConfig, sdk = null) {
     },
     async signOut() { await au.signOut(auth); },
     async saveConfig(cfg) { await fs.setDoc(fs.doc(db, 'app', 'config'), clean(cfg)); },
-    async savePriceList(id, items, meta = {}) {
+    async savePriceList(id, items0, meta = {}) {
+      const items = stampSources(state.lists?.[id]?.items, items0);
       const z = pack(items.map(slim));
       await fs.setDoc(fs.doc(db, 'pricelists', id), clean({ z, v: 2, count: items.length, updatedAt: Date.now(), ...meta }));
     },
     /** ייבוא מאקסל: כל המחירונים וההגדרות נכתבים באצווה אחת (הכול או כלום) */
     async saveImport({ lists = {}, config = null }) {
       const batch = fs.writeBatch(db);
-      for (const [id, { items, ...meta }] of Object.entries(lists)) {
+      for (const [id, { items: items0, ...meta }] of Object.entries(lists)) {
+        const items = stampSources(state.lists?.[id]?.items, items0);
         const z = pack(items.map(slim), `המחירון של ${meta.supplierName || id}`);
         batch.set(fs.doc(db, 'pricelists', id), clean({ z, v: 2, count: items.length, updatedAt: Date.now(), ...meta }));
       }

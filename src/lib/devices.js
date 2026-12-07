@@ -301,7 +301,7 @@ export function applySupplierImport({ rows, oldItems, match, adds = [], replace,
   for (const [rowId, h] of best) {
     const o = prev.get(rowId);
     const changed = !o || o.price !== h.price;
-    next.set(rowId, { key: rowId, row: rowId, kind: 'device', price: h.price, raw: h.raw || '', updatedAt: now, prevPrice: o && changed ? o.price : o?.prevPrice ?? null, changedAt: changed ? now : o.changedAt ?? now });
+    next.set(rowId, { key: rowId, row: rowId, kind: 'device', price: h.price, raw: h.raw || '', src: 'message', updatedAt: now, prevPrice: o && changed ? o.price : o?.prevPrice ?? null, changedAt: changed ? now : o.changedAt ?? now });
   }
   const exists = new Set(list.map((r) => r.id));
   const removed = [];
