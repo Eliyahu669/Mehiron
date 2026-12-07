@@ -701,3 +701,44 @@ test('שורה בלי שם איכות: לפי סוג החלק (סוללה → ת
   const b = partCells(items, 's1', [row], off);
   assert.equal(b.nocolItems.length, 1); assert.equal(b.nocolItems[0].row.model, 'iPhone 13 Pro Max');
 });
+
+test('רשימה = טבלה: שורה לכל תא באותו סדר ושמות, מחיר זהה – נשאר העדכני, ומקור מלא', async () => {
+  const { partEntries, dedupeParts } = await import('../src/lib/partcells.js');
+  const { stampSources, sourceLines, srcOf } = await import('../src/lib/sources.js');
+  const cfg = mergeConfig(null);
+  const rm = [
+    { id: 'a', key: 'apple|iphone 13 pro max', brand: 'Apple', model: 'iPhone 13 Pro Max', year: 2021 },
+    { id: 'b', key: 'apple|iphone 12', brand: 'Apple', model: 'iPhone 12', year: 2020 },
+    { id: 'c', key: 'samsung|galaxy a54', brand: 'Samsung', model: 'Galaxy A54', year: 2023 },
+  ];
+  const P = (mkey, partType, variant, price, updatedAt, extra = {}) => ({ kind: 'part', key: `${mkey}|${partType}|${variant}`, mkey, partType, variant, price, updatedAt, ...extra });
+  const items = [
+    P('samsung|galaxy a54', 'screen', 'מקורי סרוויס', 600, 1),
+    P('apple|iphone 13 pro max', 'battery', 'סוללה', 110, 5, { invoice: 'IN1', raw: 'סוללה אייפון 13 פרו מקס A2643' }),
+    P('apple|iphone 13 pro max', 'battery', 'תחליפית', 120, 9, { manual: true, raw: 'ידני' }),
+    P('apple|iphone 12', 'screen', 'OLED', 300, 1),
+    P('apple|iphone 99', 'screen', 'OLED', 50, 1, { brand: 'Apple', model: 'iPhone 99' }),
+  ];
+  // מחיר זהה לחלוטין (סוללה בלי שם = תחליפית) – נשאר מה שעודכן אחרון
+  const d = dedupeParts(items, 's1', cfg);
+  assert.equal(d.removed, 1);
+  assert.deepEqual(d.items.filter((x) => x.partType === 'battery').map((x) => x.price), [120]);
+  // סדר ושמות כמו בטבלה: Apple (iPhone 12 לפני 13 Pro Max), Samsung, ובסוף "לטיפול"
+  const e = partEntries(d.items, 's1', rm, cfg);
+  assert.deepEqual(e.map((x) => x.title), [
+    'iPhone 12 · מסך OLED', 'iPhone 13 Pro Max · סוללה חליפית', 'Galaxy A54 · מסך מקורי סרוויס', 'iPhone 99 · מסך · OLED',
+  ]);
+  assert.deepEqual(e.map((x) => x.todo), [false, false, false, true]);
+  assert.equal(e[3].why, 'הדגם לא ברשימת הדגמים');
+  // מקור: מה השתנה, מאיפה ומתי, ומה היה לפני
+  const before = [{ ...items[1] }];
+  const after = stampSources(before, [{ ...items[1], price: 125, manual: true, src: 'manual', updatedAt: Date.UTC(2026, 11, 7), prevPrice: 110 }]);
+  assert.equal(srcOf(before[0]), 'invoice');
+  assert.deepEqual(after[0].prevSrc, { src: 'invoice', invoice: 'IN1', at: 5 });
+  const s = sourceLines(after[0], (p) => `${p} ₪`);
+  assert.equal(s.now, 'ידני · 07/12/26');
+  assert.match(s.before, /^110 ₪ · חשבונית IN1/);
+  assert.equal(s.text, 'סוללה אייפון 13 פרו מקס A2643');
+  // מחיר שלא השתנה שומר את "לפני" שהיה לו
+  assert.deepEqual(stampSources(after, [{ ...after[0], prevSrc: undefined }])[0].prevSrc, after[0].prevSrc);
+});

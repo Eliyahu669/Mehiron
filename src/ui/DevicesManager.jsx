@@ -84,7 +84,7 @@ export default function DevicesManager({ cfg, lists, catalog, store, toast, focu
       const p = newPrices[s.id];
       if ((old?.price ?? null) === p) continue;
       const rest = items.filter((x) => x.row !== row.id);
-      supplierItems[s.id] = p == null ? rest : [...rest, { key: row.id, row: row.id, kind: 'device', price: p, raw: 'ידני', manual: true, updatedAt: now, changedAt: now, prevPrice: old?.price ?? null }];
+      supplierItems[s.id] = p == null ? rest : [...rest, { key: row.id, row: row.id, kind: 'device', price: p, raw: old?.raw && old.raw !== 'אקסל' ? old.raw : 'ידני', manual: true, src: 'manual', updatedAt: now, changedAt: now, prevPrice: old?.price ?? null }];
     }
     if (await save(nextRows, supplierItems, f.id ? 'השורה עודכנה' : 'המכשיר נוסף לרשימה')) { setEdit(null); setSheet(sheetOf(row.brand)); }
   };

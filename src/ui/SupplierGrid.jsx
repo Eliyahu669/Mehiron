@@ -1,9 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { SHEETS, CATALOG_ID, sheetOf, rowLabel } from '../lib/devices.js';
-import { partColumns, effectivePartType, optionName, repairLabel } from '../lib/repairs.js';
-import { partQuality } from '../lib/pricing.js';
+import { partColumns } from '../lib/repairs.js';
 import { RMODELS_ID, rmodelsOf, sortRows, addRows, baseKey } from '../lib/rmodels.js';
-import { partCells, setPartCell } from '../lib/partcells.js';
+import { partCells, setPartCell, partEntries } from '../lib/partcells.js';
 import { searchTokens, fmtStorage } from '../lib/normalize.js';
 import { fmt, Icon } from './util.jsx';
 import { useBack } from './useBack.js';
@@ -55,7 +54,7 @@ export default function SupplierGrid({ cfg, lists, supplier, store, toast, onCon
     const cols = partColumns(sheet, cfg);
     const rows = sortRows(rm.filter((r) => sheetOf(r.brand) === sheet)).filter((r) => match(`${r.model} ${r.code || ''}`));
     const cells = partCells(items, supplier.id, rm, cfg);
-    const lost = cells.nocolItems.filter((x) => sheetOf(x.row.brand) === sheet);
+    const lost = partEntries(items, supplier.id, rm, cfg).filter((e) => e.todo && e.sheet === sheet);
     const onCell = async (row, ci, raw, was) => {
       const price = readPrice(raw);
       if (Number.isNaN(price)) { toast('מחיר לא תקין'); return; }
@@ -137,24 +136,7 @@ export default function SupplierGrid({ cfg, lists, supplier, store, toast, onCon
           </table>
         </div>
         <div className="muted" style={{ margin: '8px 4px' }}>{rows.length} דגמים · מקלידים מחיר ועוזבים את התא – נשמר מיד. לחיצה על שם הדגם – עריכה.</div>
-        {lost.length > 0 && (
-          <>
-            <div className="section-title">מחירים בלי עמודה בטבלה ({lost.length})</div>
-            <div className="muted" style={{ margin: '0 4px 8px' }}>האיכות שלהם לא מתאימה לאף עמודה. לחיצה פותחת את הפריט – לבחור איכות או למחוק.</div>
-            <div className="card list nocol-list">
-              {lost.map(({ it, row }) => {
-                const q = partQuality({ ...it, partType: effectivePartType(it, cfg), supplierId: supplier.id }, cfg);
-                return (
-                  <button key={it.key} className="row" onClick={() => onOpenItem?.(it.key)}>
-                    <div className="main"><div className="t1" style={{ fontSize: 15 }}>{row.model} · {repairLabel(effectivePartType(it, cfg), cfg)}</div>
-                      <div className="t2">{optionName(q)}{it.variant ? ` · "${it.variant}"` : ''}</div></div>
-                    <div className="price num" style={{ fontSize: 17 }}>{fmt(it.price)}</div>
-                  </button>
-                );
-              })}
-            </div>
-          </>
-        )}
+        <TodoList entries={lost} onOpen={onOpenItem} />
       </>
     );
   }
@@ -162,6 +144,9 @@ export default function SupplierGrid({ cfg, lists, supplier, store, toast, onCon
   // ---------- ספק מכשירים ----------
   const mine = new Map(items.filter((x) => x.row).map((x) => [x.row, x]));
   const rows = devRows.filter((r) => sheetOf(r.brand) === sheet && match(`${r.brand} ${r.model} ${r.series || ''}`));
+  const devIds = new Set(devRows.map((r) => r.id));
+  const lost = items.filter((x) => x.kind === 'device' && !devIds.has(x.row) && sheetOf(x.brand) === sheet)
+    .map((it) => ({ it, title: it.name || it.model || it.key, why: 'לא מקושר למכשיר ברשימת המכשירים' }));
   const onPrice = async (row, raw) => {
     const price = readPrice(raw);
     if (Number.isNaN(price)) { toast('מחיר לא תקין'); return; }
@@ -169,7 +154,7 @@ export default function SupplierGrid({ cfg, lists, supplier, store, toast, onCon
     if ((price ?? null) === (old?.price ?? null)) return;
     const now = Date.now();
     const next = items.filter((x) => x.row !== row.id);
-    if (price != null) next.push({ key: row.id, row: row.id, kind: 'device', price, raw: old?.raw || 'ידני', manual: true, updatedAt: now, changedAt: now, prevPrice: old?.price ?? null });
+    if (price != null) next.push({ key: row.id, row: row.id, kind: 'device', price, raw: old?.raw && old.raw !== 'אקסל' ? old.raw : 'ידני', manual: true, src: 'manual', updatedAt: now, changedAt: now, prevPrice: old?.price ?? null });
     await save(next, {}, price == null ? `נמחק: ${rowLabel(row)}` : `נשמר: ${rowLabel(row)} ${fmt(price)}`);
   };
   return (
@@ -200,6 +185,7 @@ export default function SupplierGrid({ cfg, lists, supplier, store, toast, onCon
         </div>
       )}
       <div className="muted" style={{ margin: '8px 4px' }}>{rows.length} שורות · המחיר נשמר כשעוזבים את התא. הוספה ועריכה של מכשירים – ב"רשימת מכשירים".</div>
+      <TodoList entries={lost} onOpen={onOpenItem} />
     </>
   );
 }
@@ -209,5 +195,25 @@ function SheetPills({ sheets, sheet, setSheet }) {
     <div className="pills" style={{ paddingTop: 8 }}>
       {sheets.map((s) => <button key={s.id} className={'pill' + (sheet === s.id ? ' on' : '')} onClick={() => setSheet(s.id)}>{s.label}</button>)}
     </div>
+  );
+}
+
+/** מחירים שאין להם תא בטבלה – מופיעים גם ברשימה תחת "לטיפול"; לחיצה פותחת את הפריט */
+function TodoList({ entries, onOpen }) {
+  if (!entries.length) return null;
+  return (
+    <>
+      <div className="section-title">לטיפול – לא מופיעים בטבלה ({entries.length})</div>
+      <div className="muted" style={{ margin: '0 4px 8px' }}>לחיצה פותחת את הפריט: בוחרים דגם וחלק (או מכשיר) – והמחיר נכנס לטבלה.</div>
+      <div className="card list nocol-list">
+        {entries.map(({ it, title, why }) => (
+          <button key={it.key} className="row" onClick={() => onOpen?.(it.key)}>
+            <div className="main"><div className="t1" style={{ fontSize: 15 }}>{title}</div>
+              <div className="t2">{[why, it.raw && it.raw !== 'ידני' && it.raw !== 'אקסל' ? `"${it.raw}"` : ''].filter(Boolean).join(' · ')}</div></div>
+            <div className="price num" style={{ fontSize: 17 }}>{fmt(it.price)}</div>
+          </button>
+        ))}
+      </div>
+    </>
   );
 }

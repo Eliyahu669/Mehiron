@@ -205,7 +205,7 @@ export function manualPart({ model, repair, qid, frame, price, variant = null, p
   return {
     kind: 'part', partType: repair, brand: model.brand || null, model: model.model, name: model.model,
     family: model.family || null, tier: model.tier || null, devKind: model.devKind || 'phone', category: null, storage: null,
-    mkey: model.mkey, variant: v, price, raw: prev?.raw && prev.raw !== 'ידני' ? prev.raw : 'ידני', manual: true,
+    mkey: model.mkey, variant: v, price, raw: prev?.raw && prev.raw !== 'ידני' && prev.raw !== 'אקסל' ? prev.raw : 'ידני', manual: true, src: 'manual',
     key: `${model.mkey}|${repair}|${v}`,
     updatedAt: now, prevPrice: prev ? (changed ? prev.price : prev.prevPrice ?? null) : null, changedAt: changed ? now : prev.changedAt ?? now,
   };

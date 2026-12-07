@@ -503,7 +503,7 @@ function planDevices(sheets, ctx) {
     if ((old?.price ?? null) === price) return;
     if (price == null) arr.splice(i, 1);
     else {
-      const rec = { key: rowId, row: rowId, kind: 'device', price, raw: 'אקסל', manual: true, updatedAt: now, changedAt: now, prevPrice: old?.price ?? null };
+      const rec = { key: rowId, row: rowId, kind: 'device', price, raw: old?.raw && old.raw !== 'ידני' && old.raw !== 'אקסל' ? old.raw : 'אקסל', manual: true, src: 'excel', updatedAt: now, changedAt: now, prevPrice: old?.price ?? null };
       if (i >= 0) arr[i] = rec; else arr.push(rec);
     }
     ctx.touched.add(sid);
