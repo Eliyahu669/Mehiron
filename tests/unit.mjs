@@ -458,7 +458,7 @@ test('איכות: כל כתיב של ספק מתורגם לשם אחד (כולל
   assert.equal(q('hard oled'), 'OLED');
   assert.equal(q('מקורי פירוק'), 'מקורי משופץ');
   assert.equal(q('חליפי'), 'תחליפי');
-  assert.equal(q('מקורית', 'battery'), 'מקורית');
+  assert.equal(q('מקורית', 'battery'), 'מקורית חדשה');
   assert.equal(q(''), 'סטנדרטי');
   assert.equal(q('ללא מסגרת'), 'סטנדרטי · ללא מסגרת');
   const u = resolveQuality('screen', 'GX', RC);
@@ -685,7 +685,7 @@ test('שורה בלי שם איכות: לפי סוג החלק (סוללה → ת
   const cfg = mergeConfig(null);
   const q = (partType, variant, c = cfg, supplierId = 's1') => partQuality({ partType, variant, supplierId }, c);
   assert.equal(q('battery', 'סוללה').qid, 'copy', 'סוללה בלי איכות');
-  assert.equal(q('battery', '').label, 'תחליפית');
+  assert.equal(q('battery', '').label, 'חלופית בסיסית');
   assert.equal(q('battery', 'מקורית').qid, 'original', 'איכות שכתובה קובעת');
   assert.equal(q('screen', '').qid, '', 'מסך בלי איכות – לא ידוע כמו קודם');
   const sup = { ...cfg, suppliers: [{ id: 's1', type: 'parts', defaultQuality: 'original' }] };
@@ -726,7 +726,7 @@ test('רשימה = טבלה: שורה לכל תא באותו סדר ושמות, 
   // סדר ושמות כמו בטבלה: Apple (iPhone 12 לפני 13 Pro Max), Samsung, ובסוף "לטיפול"
   const e = partEntries(d.items, 's1', rm, cfg);
   assert.deepEqual(e.map((x) => x.title), [
-    'iPhone 12 · מסך OLED', 'iPhone 13 Pro Max · סוללה חליפית', 'Galaxy A54 · מסך מקורי סרוויס', 'iPhone 99 · מסך · OLED',
+    'iPhone 12 · מסך OLED', 'iPhone 13 Pro Max · סוללה חלופית בסיסית', 'Galaxy A54 · מסך מקורי סרוויס', 'iPhone 99 · מסך · OLED',
   ]);
   assert.deepEqual(e.map((x) => x.todo), [false, false, false, true]);
   assert.equal(e[3].why, 'הדגם לא ברשימת הדגמים');
@@ -741,4 +741,22 @@ test('רשימה = טבלה: שורה לכל תא באותו סדר ושמות, 
   assert.equal(s.text, 'סוללה אייפון 13 פרו מקס A2643');
   // מחיר שלא השתנה שומר את "לפני" שהיה לו
   assert.deepEqual(stampSources(after, [{ ...after[0], prevSrc: undefined }])[0].prevSrc, after[0].prevSrc);
+});
+
+test('סוללות: 4 סוגים, "מקורית" / "סרוויס" = מקורית חדשה, "תחליפית" / בלי איכות = חלופית בסיסית, ורשימות ישנות עוברות', () => {
+  const cfg = mergeConfig(null);
+  const q = (v, c = cfg) => partQuality({ partType: 'battery', variant: v }, c).label;
+  assert.deepEqual(['מקורית', 'מקורית סרוויס', 'service', 'מקורית מפירוק', 'פירוק', 'תחליפית', 'חלופית', '', 'תחליפית אקסטר', 'High Quality'].map((v) => q(v)),
+    ['מקורית חדשה', 'מקורית חדשה', 'מקורית חדשה', 'מקורית מפירוק', 'מקורית מפירוק', 'חלופית בסיסית', 'חלופית בסיסית', 'חלופית בסיסית', 'חלופית איכותית (אקסטר)', 'חלופית איכותית (אקסטר)']);
+  assert.deepEqual(partColumns('apple', cfg).filter((c) => c.repair === 'battery').map((c) => c.label),
+    ['סוללה חלופית בסיסית', 'סוללה חלופית איכותית (אקסטר)', 'סוללה מקורית מפירוק', 'סוללה מקורית חדשה']);
+  // הגדרות שנשמרו לפני: המילים שהמנהל הוסיף נשמרות, והעמודות של הסוללה מוחלפות באותו מקום
+  const old = mergeConfig({
+    qualities: { battery: [{ id: 'service', label: 'מקורית סרוויס', words: ['סאני'] }, { id: 'original', label: 'מקורית', words: ['מקורית'] }, { id: 'copy', label: 'תחליפית', words: ['זולה'] }] },
+    partColumns: { apple: [{ label: 'מסך תחליפי', repair: 'screen', qid: 'copy', frame: '*' }, { label: 'סוללה מקורית סרוויס', repair: 'battery', qid: 'original', frame: '*' }, { label: 'שקע טעינה', repair: 'port', qid: '*', frame: '*' }] },
+  });
+  assert.equal(q('סאני', old), 'מקורית חדשה');
+  assert.equal(q('זולה', old), 'חלופית בסיסית');
+  assert.deepEqual(partColumns('apple', old).map((c) => c.label), ['מסך תחליפי', 'סוללה חלופית בסיסית', 'סוללה חלופית איכותית (אקסטר)', 'סוללה מקורית מפירוק', 'סוללה מקורית חדשה', 'שקע טעינה']);
+  assert.deepEqual(mergeConfig(old).qualities.battery.map((x) => x.id), ['original', 'pulled', 'premium', 'copy'], 'פעם שנייה – בלי שינוי');
 });
