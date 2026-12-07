@@ -16,13 +16,32 @@ const SCREEN = () => [
   COPY(),
   ORIGINAL(),
 ];
-// איכויות כלליות: נבחרות רק כשאין איכות מדויקת יותר באותה שורה
+// סוללה: 4 סוגים. "מקורית" / "סרוויס" לבד = מקורית חדשה; "תחליפית" / "חלופית" לבד (ושורה בלי איכות) = חלופית בסיסית
+export const BATTERY = () => [
+  q('original', 'מקורית חדשה', ['מקורית חדשה', 'מקורית', 'מקורי', 'original', 'orig', 'ori', 'oem', 'genuine', 'סרוויס', 'service', 'service pack', 'servicepack', 'sp']),
+  q('pulled', 'מקורית מפירוק', ['מפירוק', 'פירוק', 'pulled', 'refurbished', 'refurb', 'משופצת', 'משופץ']),
+  q('premium', 'חלופית איכותית (אקסטר)', ['אקסטר', 'exter', 'איכותית', 'איכות גבוהה', 'high quality', 'premium', 'פרימיום']),
+  q('copy', 'חלופית בסיסית', ['חלופית בסיסית', 'בסיסית', 'basic', 'חלופית', 'חלופי', 'תחליפית', 'תחליפי', 'חליפית', 'חליפי', 'תואמת', 'תואם', 'copy', 'aftermarket']),
+];
+// איכויות כלליות: נבחרות רק כשאין איכות מדויקת יותר באותה שורה ("מקורית מפירוק" → מפירוק, "תחליפית אקסטר" → אקסטר)
 const GENERIC_Q = new Set(['original', 'copy']);
 export const DEFAULT_QUALITIES = {
   screen: SCREEN(),
   outer: SCREEN(),
-  battery: [SERVICE('מקורית סרוויס'), ORIGINAL('מקורית'), COPY('תחליפית')],
+  battery: BATTERY(),
 };
+
+/** רשימת סוללות שנשמרה לפני 4 הסוגים: סרוויס ומקורית → מקורית חדשה, תחליפית → חלופית בסיסית. מילים שהמנהל הוסיף נשמרות */
+export function migrateBatteryQualities(list) {
+  if (!Array.isArray(list) || !list.length || list.some((x) => x.id === 'pulled' || x.id === 'premium')) return list;
+  const to = { service: 'original', original: 'original', copy: 'copy' };
+  const next = BATTERY();
+  for (const old of list) {
+    const t = next.find((x) => x.id === to[old.id]);
+    if (t) { for (const w of old.words || []) if (!t.words.includes(w)) t.words.push(w); } else next.push(old);
+  }
+  return next;
+}
 const GENERIC = () => [SERVICE(), ORIGINAL(), COPY()];
 
 // laborFrom: כל עוד לא נקבעה עלות עבודה לסוג הזה, חלק שיש לו מחיר מחושב עם עלות העבודה של סוג אחר
@@ -219,12 +238,23 @@ const SCREEN_Q = [['', 'מסך'], ['copy', 'מסך תחליפי'], ['incell', '�
   ['refurb', 'מסך מקורי משופץ'], ['service', 'מסך מקורי סרוויס'], ['original', 'מסך מקורי']];
 const withFrames = () => SCREEN_Q.flatMap(([qid, label]) => [col(label, 'screen', qid, ''), col(`${label} כולל מסגרת`, 'screen', qid, 'with')]);
 const ANDROID = () => [...withFrames(), col('מסך חיצוני', 'outer'), col('סוללה', 'battery'), col('שקע טעינה', 'port'), col('גב אחורי', 'back'), col('מצלמה', 'camera'), col('החלפת גוף', 'housing')];
+// סוללות אייפון: 4 סוגים, מהזולה ליקרה (כמו המסכים בקובץ הדוגמה)
+const APPLE_BATTERY = () => [col('סוללה חלופית בסיסית', 'battery', 'copy'), col('סוללה חלופית איכותית (אקסטר)', 'battery', 'premium'),
+  col('סוללה מקורית מפירוק', 'battery', 'pulled'), col('סוללה מקורית חדשה', 'battery', 'original')];
+/** עמודות אייפון שנשמרו לפני 4 סוגי הסוללות: עמודות הסוללה מוחלפות ב-4 העמודות החדשות, באותו מקום */
+export function migrateAppleBatteryColumns(cols) {
+  if (!Array.isArray(cols) || !cols.length) return cols;
+  const bat = (c) => c.repair === 'battery';
+  if (!cols.some(bat) || cols.some((c) => bat(c) && (c.qid === 'pulled' || c.qid === 'premium'))) return cols;
+  const i = cols.findIndex(bat);
+  return [...cols.slice(0, i), ...APPLE_BATTERY(), ...cols.slice(i).filter((c) => !bat(c))];
+}
 export const DEFAULT_PART_COLUMNS = {
   // כמו בקובץ הדוגמה
   apple: [
     col('מסך תחליפי', 'screen', 'copy'), col('מסך אינסל', 'screen', 'incell'), col('מסך OLED', 'screen', 'oled'), col('מסך Soft OLED', 'screen', 'softoled'),
     col('מסך מקורי משופץ', 'screen', 'refurb'), col('מסך מקורי סרוויס', 'screen', 'service'), col('מסך מקורי', 'screen', 'original'),
-    col('סוללה חליפית', 'battery', 'copy'), col('סוללה מקורית', 'battery', 'original'), col('שקע טעינה', 'port'), col('מצלמה אחורית', 'camera'),
+    ...APPLE_BATTERY(), col('שקע טעינה', 'port'), col('מצלמה אחורית', 'camera'),
     col('גב תחליפי', 'back', 'copy'), col('גב מקורי', 'back', 'original'),
   ],
   // עמודה לכל איכות מסך + "כולל מסגרת" (במחירון של סמסונג יש לרוב כמה מסכים לדגם)

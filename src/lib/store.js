@@ -5,7 +5,7 @@ import { DEFAULT_CONFIG } from './defaults.js';
 import { buildPublicCatalog, publicConfig, sig } from './publish.js';
 import { pack, readPriceListDoc, readCatalogDoc } from './packing.js';
 import { CATALOG_ID } from './devices.js';
-import { DEFAULT_CUSTOM_REPAIRS } from './repairs.js';
+import { DEFAULT_CUSTOM_REPAIRS, migrateBatteryQualities, migrateAppleBatteryColumns } from './repairs.js';
 import { stampSources } from './sources.js';
 
 const LS_KEY = 'mehiron:v2';
@@ -26,11 +26,11 @@ export function mergeConfig(c) {
     },
     ignoredDevices: c.ignoredDevices || [],
     customRepairs: Array.isArray(c.customRepairs) ? c.customRepairs : DEFAULT_CUSTOM_REPAIRS.map((r) => ({ ...r, words: [...r.words] })),
-    qualities: { ...(c.qualities || {}) },
+    qualities: c.qualities?.battery ? { ...c.qualities, battery: migrateBatteryQualities(c.qualities.battery) } : { ...(c.qualities || {}) },
     noQualityDefault: { ...(d.noQualityDefault || {}), ...(c.noQualityDefault || {}) },
     qualityNoise: c.qualityNoise || [],
     ignoredParts: c.ignoredParts || [],
-    partColumns: { ...(c.partColumns || {}) },
+    partColumns: c.partColumns?.apple ? { ...c.partColumns, apple: migrateAppleBatteryColumns(c.partColumns.apple) } : { ...(c.partColumns || {}) },
     repairModelsRemoved: c.repairModelsRemoved || [],
     marginMin: { ...(c.marginMin || {}) },
     marginMax: { ...(c.marginMax || {}) },

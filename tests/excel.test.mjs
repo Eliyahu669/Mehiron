@@ -102,8 +102,8 @@ test('אקסל: קובץ עם הערות שנשמר בתוכנה אחרת נקר
   const lists = lists0(), cfg = cfg0();
   const wb = await exported(lists, cfg, 'pa');
   const ap = sheet(wb, PA_A);
-  findRow(ap, IP13).getCell(col(ap, 'סוללה מקורית')).note = 'לבדוק עם הספק';
-  setCell(ap, IP13, 'סוללה מקורית', 140);
+  findRow(ap, IP13).getCell(col(ap, 'סוללה מקורית חדשה')).note = 'לבדוק עם הספק';
+  setCell(ap, IP13, 'סוללה מקורית חדשה', 140);
   const buf = await savedByOtherApp(wb);
   await assert.rejects(new ExcelJS.Workbook().xlsx.load(buf), /comments/, 'בלי התיקון ExcelJS נופל');
   hardenExcelJS(ExcelJS);
@@ -122,11 +122,11 @@ test('קובץ ספק חלקים: 3 גיליונות "חלקי חילוף", דג
   assert.equal(wb.getWorksheet('_ייצוא').state, 'veryHidden');
   const ap = sheet(wb, PA_A);
   assert.equal(ap.views[0].rightToLeft, true);
-  assert.deepEqual(ap.getRow(1).values.slice(1, 15), ['דגם', 'מסך תחליפי', 'מסך אינסל', 'מסך OLED', 'מסך Soft OLED', 'מסך מקורי משופץ', 'מסך מקורי סרוויס', 'מסך מקורי', 'סוללה חליפית', 'סוללה מקורית', 'שקע טעינה', 'מצלמה אחורית', 'גב תחליפי', 'גב מקורי']);
+  assert.deepEqual(ap.getRow(1).values.slice(1, 17), ['דגם', 'מסך תחליפי', 'מסך אינסל', 'מסך OLED', 'מסך Soft OLED', 'מסך מקורי משופץ', 'מסך מקורי סרוויס', 'מסך מקורי', 'סוללה חלופית בסיסית', 'סוללה חלופית איכותית (אקסטר)', 'סוללה מקורית מפירוק', 'סוללה מקורית חדשה', 'שקע טעינה', 'מצלמה אחורית', 'גב תחליפי', 'גב מקורי']);
   assert.equal(ap.getColumn(col(ap, 'מזהה')).hidden, true, 'המזהה מוסתר');
   assert.deepEqual([ap.getRow(2).getCell(1).value, ap.getRow(3).getCell(1).value], ['iPhone 13', 'iPhone 17 Pro'], 'ישנים קודם, כמו בקובץ הדוגמה');
-  assert.equal(findRow(ap, IP13).getCell(col(ap, 'סוללה מקורית')).value, 150);
-  assert.match(String(ap.getColumn(col(ap, 'סוללה מקורית')).numFmt), /₪/);
+  assert.equal(findRow(ap, IP13).getCell(col(ap, 'סוללה מקורית חדשה')).value, 150);
+  assert.match(String(ap.getColumn(col(ap, 'סוללה מקורית חדשה')).numFmt), /₪/);
   const sm = sheet(wb, PA_S);
   assert.deepEqual(sm.getRow(1).values.slice(1, 6), ['דגם', 'דגם יצרן', 'מסך', 'מסך כולל מסגרת', 'מסך תחליפי']);
   const a54 = findRow(sm, A54);
